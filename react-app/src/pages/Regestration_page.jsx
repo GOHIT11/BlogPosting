@@ -3,12 +3,13 @@ import { useNavigate, Link } from "react-router-dom";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import "./Auth.css";
-import { API_BASE_URL } from "../config";
+import { apiRequest } from "../config";
 
 function Regestration_page() {
   const [formData, setFormData] = useState({ username: "", email: "", password: "", dob: null });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -17,29 +18,16 @@ function Regestration_page() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        alert("Registration Successful! Please Login.");
-        navigate("/login");
-      } else if (response.status >= 500) {
-        throw new Error("Server error, falling back to mock");
-      } else {
-        alert(`Registration failed: ${data.error}`);
-      }
-    } catch (error) {
-      // Fallback for demonstration purposes if backend is not running
-      console.warn("Cannot connect to server, falling back to mock registration.");
-      alert("Registration Successful (Mock)! Please Login.");
+      await apiRequest("/register", { method: "POST", json: formData });
       navigate("/login");
+    } catch (error) {
+      setError(error.status ? error.message : "Could not reach BlogSphere. Please try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -93,6 +81,7 @@ function Regestration_page() {
           <h1 className="auth-form-title">Create account</h1>
           <p className="auth-form-sub">Fill in your details to get started</p>
 
+          {error && <div className="auth-error" role="alert">{error}</div>}
           <form onSubmit={handleSubmit}>
             <div className="auth-field">
               <label className="auth-label" htmlFor="username">Username</label>

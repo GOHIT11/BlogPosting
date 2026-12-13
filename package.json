@@ -4,8 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node index.js"
+    "test": "node --test test/api.test.js",
+    "build": "npm --prefix react-app run build",
+    "start": "node --env-file-if-exists=.env index.js"
+  },
+  "engines": {
+    "node": "24.x"
   },
   "keywords": [],
   "author": "",
@@ -13,10 +17,9 @@
   "type": "commonjs",
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "cors": "^2.8.6",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.2.1",
-    "node-fetch": "^3.3.2"
+    "mongoose": "^9.2.1"
   }
 }

@@ -1,65 +1,35 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../config";
+import { Link } from "react-router-dom";
+import { apiRequest } from "../config";
 import Sidebar from "../components/Sidebar";
 import "./MyPosts.css";
 
-function MyPosts() {
+function MyPosts({ user }) {
     const [posts, setPosts] = useState(null);
-    const [user, setUser] = useState(null);
-    const navigate = useNavigate();
+    const [error, setError] = useState("");
 
     useEffect(() => {
-        const stored = localStorage.getItem("user");
-        if (stored) {
-            const u = JSON.parse(stored);
-            setUser(u);
-            
-            // Fetch from local mock DB and filter for this user
-            const mockDb = JSON.parse(localStorage.getItem("mock_all_posts") || "[]");
-            setPosts(mockDb.filter(p => p.author === u.username));
-            
-            // Try actual backend if running
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 2000);
-            fetch(`${API_BASE_URL}/user/posts/${u.username}`, { signal: controller.signal })
-                .then(res => {
-                    if (res.ok) return res.json();
-                    throw new Error("Server error");
-                })
-                .then(data => { if (data.length > 0) setPosts(data); })
-                .catch(() => {})
-                .finally(() => clearTimeout(timeout));
-        } else {
-            navigate("/");
-        }
-    }, [navigate]);
+        const controller = new AbortController();
+        apiRequest(`/user/posts/${encodeURIComponent(user.username)}`, { signal: controller.signal })
+            .then(setPosts)
+            .catch(() => {
+                if (!controller.signal.aborted) setError("Could not load your posts. Refresh to try again.");
+            });
+        return () => controller.abort();
+    }, [user.username]);
 
     const handleDelete = async (id) => {
-        if (window.confirm("Delete this post?")) {
-            try {
-                // Call backend to delete
-                const res = await fetch(`${API_BASE_URL}/post/${id}`, { method: "DELETE" });
-                if (res.ok) {
-                    setPosts(prev => prev.filter(p => p._id !== id));
-                } else {
-                    // It might be a mock post, or backend failed. Still remove locally.
-                    setPosts(prev => prev.filter(p => p._id !== id));
-                    const mockDb = JSON.parse(localStorage.getItem("mock_all_posts") || "[]");
-                    const updatedDb = mockDb.filter(p => p._id !== id);
-                    localStorage.setItem("mock_all_posts", JSON.stringify(updatedDb));
-                }
-            } catch (error) {
-                // Server down, just delete locally
-                setPosts(prev => prev.filter(p => p._id !== id));
-                const mockDb = JSON.parse(localStorage.getItem("mock_all_posts") || "[]");
-                const updatedDb = mockDb.filter(p => p._id !== id);
-                localStorage.setItem("mock_all_posts", JSON.stringify(updatedDb));
-            }
+        if (!window.confirm("Delete this post?")) return;
+        setError("");
+        try {
+            await apiRequest(`/post/${id}`, { method: "DELETE", auth: true });
+            setPosts(posts => posts.filter(post => post._id !== id));
+        } catch (error) {
+            setError(error.status ? error.message : "Could not delete the post. Please try again.");
         }
     };
 
-    if (!posts) return <div className="loading">Loading your posts...</div>;
+    if (!posts && !error) return <div className="loading">Loading your posts...</div>;
 
     return (
         <div className="my-posts-layout">
@@ -71,7 +41,8 @@ function MyPosts() {
                     <Link to="/create" className="new-post-btn">+ New Post</Link>
                 </div>
 
-                {posts.length === 0 ? (
+                {error && <p role="alert">{error}</p>}
+                {posts && (posts.length === 0 ? (
                     <div className="empty-posts">
                         <div className="empty-icon">✍️</div>
                         <h2 className="empty-heading">No posts yet</h2>
@@ -111,13 +82,13 @@ function MyPosts() {
                                 </p>
 
                                 <div className="my-post-stats">
-                                    <span>❤️ {post.likes} likes</span>
+                                    <span>❤️ {post.likes || 0} likes</span>
                                     <span>💬 {post.comments?.length || 0} comments</span>
                                 </div>
                             </div>
                         ))}
                     </div>
-                )}
+                ))}
             </div>
         </div>
     );

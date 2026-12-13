@@ -1,69 +1,36 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../config";
+import { apiRequest } from "../config";
 import Sidebar from "../components/Sidebar";
 import "./PostDetails.css";
 
-function PostDetails() {
+function PostDetails({ user }) {
     const { id } = useParams();
     const navigate = useNavigate();
     const [post, setPost] = useState(null);
     const [loading, setLoading] = useState(true);
     const [liked, setLiked] = useState(false);
     const [likes, setLikes] = useState(0);
-    const [user, setUser] = useState(null);
+    const [error, setError] = useState("");
 
     useEffect(() => {
-        // Get user from localStorage
-        const loggedInUser = localStorage.getItem("user");
-        if (loggedInUser) {
-            setUser(JSON.parse(loggedInUser));
-        }
-
-        // Fetch post or use dummy data
-        fetch(`${API_BASE_URL}/post/${id}`)
-            .then((res) => {
-                if (!res.ok) throw new Error("Post not found");
-                return res.json();
-            })
-            .then((data) => {
+        const controller = new AbortController();
+        apiRequest(`/post/${encodeURIComponent(id)}`, { signal: controller.signal })
+            .then(data => {
                 setPost(data);
                 setLikes(data.likes || 0);
-                setLoading(false);
+                setLiked(false);
             })
-            .catch((err) => {
-                console.error("Error fetching post:", err);
-                // Use dummy data for demo
-                const dummyPosts = {
-                    "1": {
-                        _id: "1",
-                        title: "Welcome to BlogSphere",
-                        author: "Admin",
-                        content: "This is your new blogging platform. Share your thoughts, stories, and ideas with the world. Create short posts or long articles, add images, and connect with other writers.\n\nBlogSphere is designed to be simple yet powerful. Whether you're writing a quick update or a detailed article, we've got you covered. The platform supports both short-form and long-form content, giving you the flexibility to express yourself however you want.\n\nStart by creating your first post using the creation box on the home page, or click the 'Create Post' button to write a full article. Happy writing!",
-                        createdAt: new Date().toISOString(),
-                        likes: 42
-                    },
-                    "2": {
-                        _id: "2",
-                        title: "Getting Started with Blogging",
-                        author: "Sarah Johnson",
-                        content: "Blogging is a great way to express yourself and share your knowledge. Start by writing about topics you're passionate about. Don't worry about perfection - just start writing!\n\nThe key to successful blogging is consistency. Set a schedule and stick to it. Whether it's once a week or once a day, regular posting helps build an audience.\n\nRemember to engage with your readers. Respond to comments, ask questions, and create a community around your content.",
-                        createdAt: new Date(Date.now() - 86400000).toISOString(),
-                        likes: 28
-                    },
-                    "3": {
-                        _id: "3",
-                        title: "10 Tips for Better Writing",
-                        author: "Michael Chen",
-                        content: "1. Write every day - Practice makes perfect\n2. Read widely - Learn from other writers\n3. Edit ruthlessly - Cut unnecessary words\n4. Find your voice - Be authentic\n5. Use simple language - Clarity is key\n6. Show, don't tell - Use vivid descriptions\n7. Get feedback - Learn from others\n8. Study great writers - Analyze what works\n9. Practice different styles - Expand your range\n10. Never give up - Keep improving!",
-                        createdAt: new Date(Date.now() - 172800000).toISOString(),
-                        likes: 156
-                    }
-                };
-                setPost(dummyPosts[id] || dummyPosts["1"]);
-                setLikes(dummyPosts[id]?.likes || 0);
-                setLoading(false);
+            .catch(error => {
+                if (!controller.signal.aborted) {
+                    setPost(null);
+                    setError(error.status === 404 ? "Post not found." : "Could not load the post. Refresh to try again.");
+                }
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLoading(false);
             });
+        return () => controller.abort();
     }, [id]);
 
     const handleLike = () => {
@@ -77,7 +44,7 @@ function PostDetails() {
     };
 
     if (loading) return <div className="loading">Loading post...</div>;
-    if (!post) return <div className="error">Post not found</div>;
+    if (!post) return <div role="alert" className="error">{error}</div>;
 
     return (
         <div className="post-details-layout">

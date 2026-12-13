@@ -1,12 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useTheme } from "../contexts/ThemeContext";
-import { API_BASE_URL } from "../config";
+import { useTheme } from "../contexts/theme";
+import { apiRequest } from "../config";
 import Sidebar from "../components/Sidebar";
 import "./Settings.css";
 
-function Settings({ setUser }) {
-    const [user, setLocalUser] = useState(null);
+function Settings({ user, setUser }) {
     const { isDarkMode, toggleTheme } = useTheme();
     const navigate = useNavigate();
 
@@ -16,34 +15,21 @@ function Settings({ setUser }) {
     const [confirmPassword, setConfirmPassword] = useState("");
     const [usernameMsg, setUsernameMsg] = useState({ text: "", type: "" });
     const [passwordMsg, setPasswordMsg] = useState({ text: "", type: "" });
-    const [activity, setActivity] = useState([]);
-
-    useEffect(() => {
-        const stored = localStorage.getItem("user");
-        if (!stored) { navigate("/"); return; }
-        setLocalUser(JSON.parse(stored));
-        setActivity(JSON.parse(localStorage.getItem("userActivity") || "[]"));
-    }, []);
+    const [activity] = useState(() => JSON.parse(localStorage.getItem("userActivity") || "[]"));
 
     const handleChangeUsername = async () => {
         if (!newUsername.trim()) { setUsernameMsg({ text: "Please enter a new username", type: "error" }); return; }
         try {
-            const res = await fetch(`${API_BASE_URL}/update-username`, {
-                method: "PUT", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ userId: user.id, newUsername: newUsername.trim() })
+            const data = await apiRequest("/update-username", {
+                method: "PUT", auth: true, json: { newUsername },
             });
-            const data = await res.json();
-            if (res.ok) {
-                const updated = { ...user, username: newUsername.trim() };
-                localStorage.setItem("user", JSON.stringify(updated));
-                setLocalUser(updated); setNewUsername("");
-                setUsernameMsg({ text: "✅ Username updated!", type: "success" });
-            } else setUsernameMsg({ text: data.error || "Failed", type: "error" });
-        } catch {
-            const updated = { ...user, username: newUsername.trim() };
+            const updated = { ...user, username: data.username };
             localStorage.setItem("user", JSON.stringify(updated));
-            setLocalUser(updated); setNewUsername("");
-            setUsernameMsg({ text: "✅ Username updated! (Demo mode)", type: "success" });
+            setUser(updated);
+            setNewUsername("");
+            setUsernameMsg({ text: "Username updated.", type: "success" });
+        } catch (error) {
+            setUsernameMsg({ text: error.status ? error.message : "Could not update your username.", type: "error" });
         }
     };
 
@@ -52,18 +38,15 @@ function Settings({ setUser }) {
         if (newPassword !== confirmPassword) { setPasswordMsg({ text: "Passwords don't match", type: "error" }); return; }
         if (newPassword.length < 6) { setPasswordMsg({ text: "Min 6 characters", type: "error" }); return; }
         try {
-            const res = await fetch(`${API_BASE_URL}/update-password`, {
-                method: "PUT", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ userId: user.id, currentPassword, newPassword })
+            await apiRequest("/update-password", {
+                method: "PUT", auth: true, json: { currentPassword, newPassword },
             });
-            const data = await res.json();
-            if (res.ok) {
-                setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
-                setPasswordMsg({ text: "✅ Password updated!", type: "success" });
-            } else setPasswordMsg({ text: data.error || "Failed", type: "error" });
-        } catch {
-            setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
-            setPasswordMsg({ text: "✅ Password updated! (Demo mode)", type: "success" });
+            setCurrentPassword("");
+            setNewPassword("");
+            setConfirmPassword("");
+            setPasswordMsg({ text: "Password updated.", type: "success" });
+        } catch (error) {
+            setPasswordMsg({ text: error.status ? error.message : "Could not update your password.", type: "error" });
         }
     };
 

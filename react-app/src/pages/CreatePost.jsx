@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../config";
+import { apiRequest } from "../config";
 import Sidebar from "../components/Sidebar";
 import "./CreatePost.css";
 
@@ -15,7 +15,9 @@ function CreatePost({ user }) {
     const [title, setTitle] = useState("");
     const [content, setContent] = useState("");
     const [selectedTags, setSelectedTags] = useState([]);
-    const [mediaFiles, setMediaFiles] = useState([]);
+    const [image, setImage] = useState(null);
+    const [error, setError] = useState("");
+    const [publishing, setPublishing] = useState(false);
     const [showAttachPanel, setShowAttachPanel] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
 
@@ -27,80 +29,57 @@ function CreatePost({ user }) {
         setSelectedTags(prev =>
             prev.includes(tag)
                 ? prev.filter(t => t !== tag)
-                : [...prev, tag]
+                : prev.length < 3 ? [...prev, tag] : prev
         );
     };
 
     /* ---- Media Handling ---- */
-    const handleMediaSelect = (files) => {
-        const items = Array.from(files).map(file => ({
-            type: file.type.startsWith("video") ? "video" : "image",
-            url: URL.createObjectURL(file),
-            name: file.name,
-            file
-        }));
-        setMediaFiles(prev => [...prev, ...items].slice(0, 6));
-    };
-
-    const handleDrop = (e) => {
-        e.preventDefault();
-        setIsDragging(false);
-        handleMediaSelect(e.dataTransfer.files);
-    };
-
-    const removeMedia = (idx) => {
-        setMediaFiles(prev => prev.filter((_, i) => i !== idx));
-    };
-
-    /* ---- Submit ---- */
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (!title.trim()) {
-            return alert("Please add a title for your post");
+    const handleMediaSelect = async (files) => {
+        const file = files[0];
+        if (!file) return;
+        setError("");
+        const imageType = /^image\/(png|jpeg|gif|webp|avif)$/;
+        if (files.length !== 1 || !imageType.test(file.type) || file.size > 2 * 1024 * 1024) {
+            setError("Choose one PNG, JPEG, GIF, WebP, or AVIF image up to 2 MB.");
+            return;
         }
-        if (!content.trim()) return alert("Please add some content");
-        if (selectedTags.length === 0) {
-            return alert("Please select at least one tag for your post");
-        }
-
-        let imageUrl = null;
-        if (mediaFiles.length > 0 && mediaFiles[0].file) {
-            // Convert to base64 so we can easily send to our simple backend
-            imageUrl = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.readAsDataURL(mediaFiles[0].file);
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = error => reject(error);
-            });
-        }
-
-        const newPost = {
-            title,
-            content,
-            author: user?.username || "Anonymous",
-            tags: selectedTags,
-            imageUrl
-        };
-
         try {
-            const res = await fetch(`${API_BASE_URL}/createPost`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(newPost),
+            const reader = new FileReader();
+            const url = await new Promise((resolve, reject) => {
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
             });
-            if (res.ok) { navigate("/home"); return; }
-            throw new Error("Server error");
-        } catch (_) { 
-            // Fallback: save to LocalStorage mock DB
-            const mockDb = JSON.parse(localStorage.getItem("mock_all_posts") || "[]");
-            newPost._id = `mock-${Date.now()}`;
-            newPost.createdAt = new Date().toISOString();
-            newPost.likes = 0;
-            newPost.comments = [];
-            mockDb.unshift(newPost); // Add to top
-            localStorage.setItem("mock_all_posts", JSON.stringify(mockDb));
-            
+            setImage({ url, name: file.name });
+        } catch {
+            setError("Could not read that image.");
+        }
+    };
+
+    const handleDrop = (event) => {
+        event.preventDefault();
+        setIsDragging(false);
+        handleMediaSelect(event.dataTransfer.files);
+    };
+
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+        if (!title.trim() || !content.trim() || selectedTags.length === 0) {
+            setError("Enter a title, some content, and at least one topic.");
+            return;
+        }
+        setError("");
+        setPublishing(true);
+        try {
+            await apiRequest("/createPost", {
+                method: "POST", auth: true,
+                json: { title, content, tags: selectedTags, imageUrl: image?.url },
+            });
             navigate("/home");
+        } catch (error) {
+            setError(error.status ? error.message : "Could not publish. Your draft is still here.");
+        } finally {
+            setPublishing(false);
         }
     };
 
@@ -172,16 +151,13 @@ function CreatePost({ user }) {
                         </div>
 
                         {/* ---- Attachment Preview (only shown when files added) ---- */}
-                        {mediaFiles.length > 0 && (
+                        {image && (
                             <div className="media-preview-grid-neat">
-                                {mediaFiles.map((m, i) => (
-                                    <div key={i} className="media-preview-item-neat">
-                                        {m.type === "image"
-                                            ? <img src={m.url} alt={m.name} className="preview-media-neat" />
-                                            : <video src={m.url} className="preview-media-neat" controls />}
-                                        <button type="button" className="remove-media-btn-neat" onClick={() => removeMedia(i)}>✕</button>
-                                    </div>
-                                ))}
+                                <div className="media-preview-item-neat">
+                                    <img src={image.url} alt={image.name} className="preview-media-neat" />
+                                    <button type="button" className="remove-media-btn-neat"
+                                        aria-label="Remove image" onClick={() => setImage(null)}>✕</button>
+                                </div>
                             </div>
                         )}
 
@@ -202,9 +178,9 @@ function CreatePost({ user }) {
                                             <line x1="12" y1="3" x2="12" y2="15" />
                                         </svg>
                                     </span>
-                                    <span className="attach-drop-title-neat">Upload Media</span>
+                                    <span className="attach-drop-title-neat">Upload Image</span>
                                     <span className="attach-drop-text-neat">
-                                        {isDragging ? "Drop your files right here!" : "Drag & drop, or click"}
+                                        {isDragging ? "Drop your image here" : "One image, up to 2 MB"}
                                     </span>
                                 </div>
                             </div>
@@ -214,12 +190,15 @@ function CreatePost({ user }) {
                         <input
                             ref={fileInputRef}
                             type="file"
-                            accept="image/*,video/*"
-                            multiple
+                            accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
                             style={{ display: "none" }}
-                            onChange={e => handleMediaSelect(e.target.files)}
+                            onChange={event => {
+                                handleMediaSelect(event.target.files);
+                                event.target.value = "";
+                            }}
                         />
 
+                        {error && <p role="alert">{error}</p>}
                         {/* Actions */}
                         <div className="form-actions-neat">
                             {/* Pin / attach toggle */}
@@ -227,19 +206,19 @@ function CreatePost({ user }) {
                                 type="button"
                                 className={`pin-btn-neat ${showAttachPanel ? "pin-active" : ""}`}
                                 onClick={() => setShowAttachPanel(p => !p)}
-                                title="Attach media"
+                                title="Attach image"
                             >
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
                                 </svg>
-                                {mediaFiles.length > 0 && (
-                                    <span className="pin-badge-neat">{mediaFiles.length}</span>
+                                {image && (
+                                    <span className="pin-badge-neat">1</span>
                                 )}
                             </button>
 
                             <div className="form-actions-right-neat">
-                                <button type="submit" className="publish-button-neat">
-                                    Publish
+                                <button type="submit" className="publish-button-neat" disabled={publishing}>
+                                    {publishing ? "Publishing…" : "Publish"}
                                 </button>
                             </div>
                         </div>

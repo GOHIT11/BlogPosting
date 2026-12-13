@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../config";
+import { apiRequest } from "../config";
 import "./Auth.css";
 
 function Login_page(props) {
@@ -20,32 +20,13 @@ function Login_page(props) {
         setError("");
         setLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/login`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: formData.username, password: formData.password })
-            });
-            const data = await response.json();
-
-            if (response.ok) {
-                localStorage.setItem("token", data.token);
-                localStorage.setItem("user", JSON.stringify(data.user));
-                if (props.setUser) props.setUser(data.user);
-                navigate("/home");
-            } else if (response.status >= 500) {
-                // If the server is dropping DB connections, throw to use our mock fallback
-                throw new Error("Server error, falling back to mock");
-            } else {
-                setError(data.error || "Login failed. Please check your credentials.");
-            }
-        } catch {
-            // Fallback for demonstration purposes if backend is not running
-            console.warn("Cannot connect to server, falling back to mock login.");
-            const mockUser = { id: 1, username: formData.username, email: `${formData.username}@example.com` };
-            localStorage.setItem("token", "mock-jwt-token");
-            localStorage.setItem("user", JSON.stringify(mockUser));
-            if (props.setUser) props.setUser(mockUser);
+            const data = await apiRequest("/login", { method: "POST", json: formData });
+            localStorage.setItem("token", data.token);
+            localStorage.setItem("user", JSON.stringify(data.user));
+            props.setUser(data.user);
             navigate("/home");
+        } catch (error) {
+            setError(error.status ? error.message : "Could not reach BlogSphere. Please try again.");
         } finally {
             setLoading(false);
         }

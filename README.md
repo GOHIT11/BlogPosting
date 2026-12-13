@@ -6,7 +6,7 @@ A full-stack blogging platform built with **React + Vite** on the frontend and *
 
 ## 🚀 Live Demo
 
-> Coming soon — deploy on Vercel (frontend) + Render (backend)
+> Coming soon — deploy the frontend and API together on Render
 
 ---
 
@@ -15,9 +15,9 @@ A full-stack blogging platform built with **React + Vite** on the frontend and *
 - 🔐 **User Authentication** — Register & Login with JWT-based auth and bcrypt password hashing
 - 📝 **Create Posts** — Write blog posts with title, content, tags, and image uploads
 - 🏠 **Home Feed** — Browse all posts from all users in a dynamic feed
-- 👤 **User Profiles** — View any user's profile with their bio, avatar, and posts
+- 👤 **User Profiles** — View your profile and post count. Profile display preferences are stored in your browser.
 - 📂 **My Posts** — View, manage, and delete your own posts
-- ⚙️ **Settings** — Update your profile info, bio, and avatar
+- ⚙️ **Settings** — Update your username and password
 - 🌗 **Dark / Light Theme** — Global theme toggle persisted across the app
 - 📱 **Responsive Design** — Works seamlessly on desktop and mobile
 
@@ -42,7 +42,6 @@ A full-stack blogging platform built with **React + Vite** on the frontend and *
 | MongoDB + Mongoose | 9.x |
 | JSON Web Token (JWT) | 9.x |
 | bcryptjs | 3.x |
-| CORS | 2.x |
 
 ---
 
@@ -87,87 +86,53 @@ BlogPosting/
 
 ## ⚙️ Getting Started
 
-### Prerequisites
+### Local development
 
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- [MongoDB](https://www.mongodb.com/) (local or MongoDB Atlas)
-- npm
-
----
-
-### 1️⃣ Clone the Repository
+Use Node.js 24, npm, and a local MongoDB instance. Copy `.env.example` to `.env` and set `MONGODB_URI` and `JWT_SECRET`. Generate a fresh signing secret with:
 
 ```bash
-git clone https://github.com/GOHIT11/BlogPosting.git
-cd BlogPosting
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
----
-
-### 2️⃣ Backend Setup
-
 ```bash
-# Install backend dependencies
-npm install
-
-# Start the backend server
+npm ci
+npm ci --prefix react-app
 npm start
 ```
 
-> The backend runs on **http://localhost:3000** by default.
+In a second terminal, run `npm --prefix react-app run dev` and open http://localhost:5173. Vite forwards requests under `/api` to Express at port 3000 by default. If you change `PORT`, export the same port in the Vite process.
 
-Make sure MongoDB is running locally, or update the connection string in `index.js` to point to your MongoDB Atlas URI.
+### Production and Render
 
----
+`render.yaml` defines one web service. Express serves both the built frontend and the API on the same URL, with a fallback for direct visits to React routes.
 
-### 3️⃣ Frontend Setup
+1. Create a MongoDB Atlas database user scoped to the application database. Use the Atlas URI for that database, including its database name in the connection string.
+2. Connect this repository as a Render Blueprint and provide the URI as the secret `MONGODB_URI`. Render generates `JWT_SECRET`. Grant Atlas network access to the Render service's listed outbound IP ranges.
+3. After the deployment reports healthy, open `/api/health`, then register, sign in, publish a post, reload the post URL, and delete the post from My Posts.
 
-```bash
-cd react-app
+For an equivalent local production build, run `npm ci --prefix react-app --include=dev`, `npm run build`, and `npm start`. Use a fresh JWT secret for deployment. The signing key used by the original application was committed to the repository and is unsuitable for deployment. Existing sessions signed with that key must sign in again.
 
-# Install frontend dependencies
-npm install
+### Tests
 
-# Start the development server
-npm run dev
-```
-
-> The frontend runs on **http://localhost:5173** by default.
-
----
-
-### 4️⃣ Environment / Config
-
-Update `react-app/src/config.js` with your backend URL if needed:
-
-```js
-// config.js
-export const API_BASE_URL = "http://localhost:3000";
-```
-
----
-
-### 5️⃣ Seed the Database (Optional)
-
-To populate your database with sample users and posts:
-
-```bash
-node seed.js
-```
-
----
+Run `npm test` for API contract checks. Set `TEST_MONGODB_URI` to a test-only MongoDB server to run the database integration test. The test creates and removes its own randomly named database. Run `npm --prefix react-app run lint` and `npm run build` to check the frontend.
 
 ## 🔑 API Endpoints
 
+All routes are under `/api`. Protected routes require the bearer token returned by login.
+
 | Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/register` | Register a new user |
-| POST | `/api/login` | Login and get JWT token |
-| GET | `/api/posts` | Get all posts |
-| POST | `/api/posts` | Create a new post |
-| DELETE | `/api/posts/:id` | Delete a post |
-| GET | `/api/users/:id` | Get user profile |
-| PUT | `/api/users/:id` | Update user profile |
+|--------|----------|-------------|
+| GET | `/health` | MongoDB readiness |
+| POST | `/register` | Register a user |
+| POST | `/login` | Sign in |
+| GET | `/me` | Read the signed-in account |
+| GET | `/posts` | List posts |
+| GET | `/post/:id` | Read a post |
+| GET | `/user/posts/:username` | List posts by author |
+| POST | `/createPost` | Publish a post as the signed-in account |
+| DELETE | `/post/:id` | Delete a post you own |
+| PUT | `/update-username` | Change your username |
+| PUT | `/update-password` | Change your password |
 
 ---
 

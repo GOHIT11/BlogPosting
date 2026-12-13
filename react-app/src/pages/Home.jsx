@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../config";
+import { Link } from "react-router-dom";
+import { apiRequest } from "../config";
 import Sidebar from "../components/Sidebar";
 import "./Home.css";
 
@@ -10,19 +10,6 @@ const FILTER_TAGS = [
     "Gaming", "Science", "Art", "Fashion", "Photography",
     "Nature", "Books", "Sports", "Business", "Health"
 ];
-
-const DEFAULT_WELCOME_POST = {
-    _id: "admin-welcome-1",
-    title: "Welcome to BlogSphere 🎉",
-    author: "Admin",
-    content: "This is your new blogging platform. Share your thoughts, stories, and ideas with the world. Create short posts or long articles, add images, and connect with other writers. We're so excited to have you here!",
-    createdAt: new Date().toISOString(),
-    likes: 42,
-    tags: ["Technology", "Books"],
-    comments: [
-        { id: 1, author: "Jane", text: "Awesome platform!", createdAt: new Date(Date.now() - 3600000).toISOString() }
-    ]
-};
 
 function PostCard({ post, currentUser }) {
     const [liked, setLiked] = useState(false);
@@ -173,10 +160,10 @@ function PostCard({ post, currentUser }) {
     );
 }
 
-function Home() {
+function Home({ user }) {
     const [posts, setPosts] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [user, setUser] = useState(null);
+    const [error, setError] = useState("");
     const [activeFilter, setActiveFilter] = useState("All");
     const tagScrollRef = useRef(null);
 
@@ -187,32 +174,16 @@ function Home() {
     };
 
     useEffect(() => {
-        const loggedInUser = localStorage.getItem("user");
-        if (loggedInUser) setUser(JSON.parse(loggedInUser));
-
-        // Initialize local mock DB if doesn't exist yet
-        let mockPosts = JSON.parse(localStorage.getItem("mock_all_posts") || "[]");
-        if (mockPosts.length === 0) {
-            mockPosts = [DEFAULT_WELCOME_POST];
-            localStorage.setItem("mock_all_posts", JSON.stringify(mockPosts));
-        }
-
-        // Set local posts initially
-        setPosts(mockPosts);
-        setLoading(false);
-
-        // Optional: still try the real backend, if it connects and works,
-        // it can overwrite the mock posts.
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2000);
-        fetch(`${API_BASE_URL}/posts`, { signal: controller.signal })
-            .then(res => {
-                if (res.ok) return res.json();
-                throw new Error("Server error");
+        apiRequest("/posts", { signal: controller.signal })
+            .then(setPosts)
+            .catch(() => {
+                if (!controller.signal.aborted) setError("Could not load the feed. Refresh to try again.");
             })
-            .then(data => { if (data.length > 0) setPosts(data); })
-            .catch(() => { })
-            .finally(() => clearTimeout(timeout));
+            .finally(() => {
+                if (!controller.signal.aborted) setLoading(false);
+            });
+        return () => controller.abort();
     }, []);
 
     const filteredPosts = activeFilter === "All"
@@ -268,7 +239,8 @@ function Home() {
                     {filteredPosts.map(post => (
                         <PostCard key={post._id} post={post} currentUser={user} />
                     ))}
-                    {filteredPosts.length === 0 && (
+                    {error && <p role="alert">{error}</p>}
+                    {!error && filteredPosts.length === 0 && (
                         <div className="no-posts">
                             <p>No posts found for "{activeFilter}". Try a different tag!</p>
                         </div>

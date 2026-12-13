@@ -68,7 +68,7 @@ const NAV_ITEMS = [
     { to: "/settings", icon: <IconSettings />, label: "Settings" },
 ];
 
-function Sidebar({ user }) {
+function Sidebar() {
     const location = useLocation();
     const isActive = (path) => location.pathname === path;
 

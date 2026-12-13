@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
-import { API_BASE_URL } from "../config";
+import { apiRequest } from "../config";
 import "./Profile.css";
 
 const BadgeIcon = ({ fill = "#ffd700", ribbonFill = "#fca5a5", size = 36 }) => (
@@ -16,48 +15,25 @@ const BadgeIcon = ({ fill = "#ffd700", ribbonFill = "#fca5a5", size = 36 }) => (
     </svg>
 );
 
-function Profile() {
-    const [user, setUser] = useState(null);
+function Profile({ user }) {
     const [isEditing, setIsEditing] = useState(false);
-    const [form, setForm] = useState({ displayName: "", bio: "", location: "", website: "" });
+    const [form, setForm] = useState(() => {
+        const extras = JSON.parse(localStorage.getItem(`profileExtras_${user.username}`) || "{}");
+        return { displayName: user.username, bio: "", location: "", website: "", ...extras };
+    });
     const [showShareToast, setShowShareToast] = useState(false);
-    const [profilePic, setProfilePic] = useState(null);
+    const [profilePic, setProfilePic] = useState(() => localStorage.getItem(`profilePic_${user.username}`));
     const dpInputRef = useRef(null);
-    const navigate = useNavigate();
 
-    const [stats, setStats] = useState({ posts: 0 });
+    const [stats, setStats] = useState({ posts: null });
 
     useEffect(() => {
-        const stored = localStorage.getItem("user");
-        if (!stored) { navigate("/"); return; }
-        const u = JSON.parse(stored);
-        setUser(u);
-        const savedPic = localStorage.getItem(`profilePic_${u.username}`);
-        if (savedPic) setProfilePic(savedPic);
-        const extras = JSON.parse(localStorage.getItem(`profileExtras_${u.username}`) || "{}");
-        setForm({
-            displayName: extras.displayName || u.username || "",
-            bio: extras.bio || "✍️ Blogger & creative thinker. Writing about tech, life, and everything in between.",
-            location: extras.location || "India",
-            website: extras.website || "https://blogsphere.com"
-        });
-
-        // Fetch real post count from backend
-        fetch(`${API_BASE_URL}/user/posts/${u.username}`)
-            .then(res => res.json())
-            .then(data => {
-                if (Array.isArray(data)) {
-                    setStats({ posts: data.length });
-                }
-            })
-            .catch(err => {
-                // Fallback to mock DB if backend fails
-                const mockDb = JSON.parse(localStorage.getItem("mock_all_posts") || "[]");
-                const userPostsCount = mockDb.filter(p => p.author === u.username).length;
-                setStats({ posts: userPostsCount });
-            });
-
-    }, []);
+        const controller = new AbortController();
+        apiRequest(`/user/posts/${encodeURIComponent(user.username)}`, { signal: controller.signal })
+            .then(posts => setStats({ posts: posts.length }))
+            .catch(() => {});
+        return () => controller.abort();
+    }, [user.username]);
 
     const handleSave = () => {
         if (!user) return;
@@ -220,7 +196,7 @@ function Profile() {
                             <div className="pcard-title">📊 Stats</div>
                             <div className="stats-grid single-stat">
                                 <div className="stat-block posts-stat">
-                                    <span className="stat-big">{stats.posts}</span>
+                                    <span className="stat-big">{stats.posts ?? "–"}</span>
                                     <span className="stat-sub">Total Posts Published</span>
                                 </div>
                             </div>

@@ -1,15 +1,14 @@
-import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import "./RightSidebar.css";
 
 function RightSidebar() {
-    const [trendingPosts, setTrendingPosts] = useState([
+    const trendingPosts = [
         { id: 1, title: "Getting Started with React", author: "John Doe" },
         { id: 2, title: "Modern CSS Techniques", author: "Jane Smith" },
         { id: 3, title: "JavaScript Best Practices", author: "Mike Johnson" },
         { id: 4, title: "Web Design Trends 2026", author: "Sarah Williams" },
         { id: 5, title: "Building Scalable Apps", author: "David Brown" }
-    ]);
+    ];
 
     return (
         <div className="right-sidebar">
