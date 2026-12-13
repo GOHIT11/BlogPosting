@@ -1,6 +1,6 @@
 # 📝 BlogSphere
 
-A full-stack blogging platform built with **React + Vite** on the frontend and **Node.js + Express + MongoDB** on the backend. BlogSphere allows users to register, log in, create posts with image uploads, interact with other users' profiles, and toggle between dark & light themes.
+A full-stack blogging platform built with **React + Vite** on the frontend and **Node.js + Express + MySQL** on the backend. BlogSphere allows users to register, log in, create posts with image uploads, manage their own posts, and toggle between dark & light themes.
 
 ---
 
@@ -39,7 +39,7 @@ A full-stack blogging platform built with **React + Vite** on the frontend and *
 |---|---|
 | Node.js | LTS |
 | Express | 5.x |
-| MongoDB + Mongoose | 9.x |
+| MySQL / TiDB + mysql2 | MySQL 8.0+ |
 | JSON Web Token (JWT) | 9.x |
 | bcryptjs | 3.x |
 
@@ -54,9 +54,9 @@ BlogPosting/
 ├── package.json              # Backend dependencies
 ├── seed.js                   # Database seeder script
 │
-├── models/
-│   ├── User.js               # User schema (name, email, password, bio, avatar)
-│   └── Post.js               # Post schema (title, content, image, tags, author)
+├── db.js                     # MySQL schema and queries
+├── scripts/import-mongodb.js  # One-time import from MongoDB JSON exports
+├── render.yaml                # Production deployment blueprint
 │
 └── react-app/                # Frontend (React + Vite)
     ├── index.html
@@ -88,7 +88,11 @@ BlogPosting/
 
 ### Local development
 
-Use Node.js 24, npm, and a local MongoDB instance. Copy `.env.example` to `.env` and set `MONGODB_URI` and `JWT_SECRET`. Generate a fresh signing secret with:
+Use Node.js 24, npm, and MySQL 8.0 or later. Create an empty `blogsphere` database and a MySQL user with access to just that schema. The app creates its tables on startup. The user needs `CREATE`, `SELECT`, `INSERT`, `UPDATE`, and `DELETE` for this schema, plus `REFERENCES` on MySQL to create the post ownership constraint.
+
+Copy `.env.example` to `.env` and set `MYSQL_URL` and `JWT_SECRET`. The URL takes the form `mysql://USER:PASSWORD@HOST:PORT/DATABASE`. Percent-encode special characters in the username or password. The example disables TLS for local development. Use TLS for a hosted database.
+
+Generate a fresh signing secret with:
 
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -106,15 +110,29 @@ In a second terminal, run `npm --prefix react-app run dev` and open http://local
 
 `render.yaml` defines one web service. Express serves both the built frontend and the API on the same URL, with a fallback for direct visits to React routes.
 
-1. Create a MongoDB Atlas database user scoped to the application database. Use the Atlas URI for that database, including its database name in the connection string.
-2. Connect this repository as a Render Blueprint and provide the URI as the secret `MONGODB_URI`. Render generates `JWT_SECRET`. Grant Atlas network access to the Render service's listed outbound IP ranges.
+1. Create an empty `blogsphere` database on MySQL or a **MySQL-compatible** TiDB Cloud instance. Use the MySQL connection host, port, and user from the database dashboard. TiDB Cloud Starter typically uses port `4000` and lists the exact username to use on its connection screen.
+2. Connect this repository as a Render Blueprint and supply the connection URL as the secret `MYSQL_URL`. Render generates `JWT_SECRET`, and the Blueprint enables TLS verification. Add Render's outgoing IP ranges to the database access list if your provider requires it.
 3. After the deployment reports healthy, open `/api/health`, then register, sign in, publish a post, reload the post URL, and delete the post from My Posts.
 
 For an equivalent local production build, run `npm ci --prefix react-app --include=dev`, `npm run build`, and `npm start`. Use a fresh JWT secret for deployment. The signing key used by the original application was committed to the repository and is unsuitable for deployment. Existing sessions signed with that key must sign in again.
 
-### Tests
+### Import existing MongoDB data
 
-Run `npm test` for API contract checks. Set `TEST_MONGODB_URI` to a test-only MongoDB server to run the database integration test. The test creates and removes its own randomly named database. Run `npm --prefix react-app run lint` and `npm run build` to check the frontend.
+For a fresh deployment, leave the SQL database empty. To move existing data, stop writes to the old app, keep a backup, and export the MongoDB `users` and `posts` collections as Extended JSON using MongoDB Compass or `mongoexport`. Keep the original IDs and all fields. Save these exports outside the Git checkout as they contain account data.
+
+Before routing traffic to the new app, set `MYSQL_URL` for an empty target database and run:
+
+```bash
+npm run migrate:mongo -- /path/to/users.json /path/to/posts.json
+```
+
+The importer accepts JSON arrays or newline-delimited JSON. It keeps users' and posts' original IDs, hashes legacy plaintext passwords, and inserts data in one transaction. It refuses to import into a database that already has blog data. Verify the imported counts, login, and a link to an existing post before switching traffic. The importer only reads the export files.
+
+### Tests and local demo data
+
+Run `npm test` for API contract checks. Set `TEST_MYSQL_URL` to a dedicated MySQL test server URL to run the integration test. It creates and removes a randomly named database on that server. Set `TEST_MYSQL_SSL=false` for loopback-only tests without TLS. Run `npm --prefix react-app run lint` and `npm run build` to check the frontend.
+
+To populate a separate empty local database with demo data, set `SEED_DEMO_PASSWORD` and run `npm run seed`.
 
 ## 🔑 API Endpoints
 
@@ -122,7 +140,7 @@ All routes are under `/api`. Protected routes require the bearer token returned 
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/health` | MongoDB readiness |
+| GET | `/health` | MySQL readiness |
 | POST | `/register` | Register a user |
 | POST | `/login` | Sign in |
 | GET | `/me` | Read the signed-in account |

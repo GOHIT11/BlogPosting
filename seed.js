@@ -1,9 +1,6 @@
-const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const User = require('./models/User');
-const Post = require('./models/Post');
-
-const DB_URI = "mongodb://127.0.0.1:27017/blogDB";
+const { randomUUID } = require('node:crypto');
+const { createDatabase } = require('./db');
 
 const USERS = ["Gohit", "Harsha", "Sashank", "Prasad", "Pavan"];
 
@@ -91,69 +88,44 @@ function generateTitle(tag) {
 }
 
 async function seed() {
+    const { MYSQL_URL, MYSQL_SSL, SEED_DEMO_PASSWORD, NODE_ENV } = process.env;
+    if (NODE_ENV === 'production' || !MYSQL_URL || !SEED_DEMO_PASSWORD
+        || SEED_DEMO_PASSWORD.length < 6 || Buffer.byteLength(SEED_DEMO_PASSWORD) > 72) {
+        throw new Error('Seeding needs a local MYSQL_URL and a SEED_DEMO_PASSWORD of 6 to 72 bytes.');
+    }
+    const url = new URL(MYSQL_URL);
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+        throw new Error('Seed only a local, empty database.');
+    }
+    const db = createDatabase(MYSQL_URL, { tls: MYSQL_SSL !== 'false' });
     try {
-        await mongoose.connect(DB_URI);
-        console.log("Connected to MongoDB.");
-
-        console.log("Clearing existing posts...");
-        await Post.deleteMany({});
-        console.log("Cleared old posts.");
-
-        const hashedPassword = await bcrypt.hash("12345", 10);
-        
-        for (const username of USERS) {
-            let user = await User.findOne({ username });
-            if (!user) {
-                user = new User({
-                    username,
-                    email: `${username.toLowerCase()}@example.com`,
-                    password: hashedPassword
-                });
-            } else {
-                user.password = hashedPassword;
-            }
-            await user.save();
-        }
-
-        console.log("Seeding realistic news posts...");
-        let postCount = 0;
-
-        for (const username of USERS) {
-            for (const tag of TAGS) {
-                const title = generateTitle(tag);
-                const content = generateContent(tag) + `\n\nReporting for BlogSphere by ${username}. Stay tuned for more ${tag} news.`;
-                
-                // Construct the post
-                const postData = {
-                    title,
-                    content,
-                    author: username,
-                    tags: [tag],
-                    createdAt: new Date(Date.now() - Math.random() * 10000000000)
-                };
-
-                // Add an image only ~60% of the time
-                const addImage = Math.random() > 0.4;
-                if (addImage) {
-                    const lockId = Math.floor(Math.random() * 1000);
-                    const query = encodeURIComponent(IMAGE_KEYWORD_MAP[tag] || tag);
-                    postData.imageUrl = `https://loremflickr.com/800/400/${query}?lock=${lockId}`;
-                }
-
-                const post = new Post(postData);
-                await post.save();
-                postCount++;
-            }
-        }
-
-        console.log(`Successfully seeded ${postCount} realistic news posts.`);
-        
-    } catch (err) {
-        console.error("Error during seeding:", err);
+        await db.initialize();
+        const password = await bcrypt.hash(SEED_DEMO_PASSWORD, 10);
+        const users = USERS.map(username => ({
+            id: randomUUID(), username, email: `${username.toLowerCase()}@example.test`, password,
+        }));
+        const posts = users.flatMap(({ id, username }) => TAGS.map(tag => {
+            const keyword = encodeURIComponent(IMAGE_KEYWORD_MAP[tag] || tag);
+            return {
+                title: generateTitle(tag),
+                content: `${generateContent(tag)}\n\nReporting for BlogSphere by ${username}.`,
+                author: username,
+                authorId: id,
+                tags: [tag],
+                createdAt: new Date(Date.now() - Math.random() * 10000000000),
+                imageUrl: Math.random() > 0.4
+                    ? `https://loremflickr.com/800/400/${keyword}?lock=${Math.floor(Math.random() * 1000)}`
+                    : null,
+            };
+        }));
+        await db.importData(users, posts, { requireEmpty: true });
+        console.log(`Seeded ${posts.length} posts for ${users.length} local demo accounts.`);
     } finally {
-        await mongoose.disconnect();
-        process.exit(0);
+        await db.close();
     }
 }
 
-seed();
+seed().catch(error => {
+    console.error('Seeding failed:', error.code ?? error.message);
+    process.exitCode = 1;
+});

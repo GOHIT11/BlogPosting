@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test test/api.test.js",
     "build": "npm --prefix react-app run build",
-    "start": "node --env-file-if-exists=.env index.js"
+    "start": "node --env-file-if-exists=.env index.js",
+    "seed": "node --env-file-if-exists=.env seed.js",
+    "migrate:mongo": "node --env-file-if-exists=.env scripts/import-mongodb.js"
   },
   "engines": {
     "node": "24.x"
@@ -20,6 +22,6 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.6",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.2.1"
+    "mysql2": "^3.26.6"
   }
 }
